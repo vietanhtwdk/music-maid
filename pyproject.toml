@@ -12,10 +12,13 @@ dependencies = [
     "rapidfuzz>=3.0",
     "platformdirs>=4.0",
     "pycountry>=23.12",
+    "mcp>=1.0",
+    "pyyaml>=6.0",
 ]
 
 [project.scripts]
 music-maid = "music_maid.cli:main"
+music-maid-mcp = "music_maid.mcp_server:main"
 
 [build-system]
 requires = ["hatchling"]
@@ -23,3 +26,4 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/music_maid"]
+include = ["src/music_maid", "cases"]

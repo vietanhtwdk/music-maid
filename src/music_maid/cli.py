@@ -156,8 +156,8 @@ def sync_musicbrainz(only_unmatched: bool, threshold: float | None) -> None:
         artist_display = ", ".join(a["name"] for a in artists if a.get("name")) or "?"
         print_info(f"[{i}/{len(songs)}] {song.title} — {artist_display}")
 
-        rec_id, artist_id, artist_name, country_code, confidence, status = mb.find_recording_country(
-            song.title, song.artists_json
+        rec_id, artist_id, artist_name, country_code, release_year, tags_json, confidence, status = (
+            mb.find_recording_country(song.title, song.artists_json)
         )
 
         country_name: str | None = None
@@ -172,6 +172,8 @@ def sync_musicbrainz(only_unmatched: bool, threshold: float | None) -> None:
             existing.mb_artist_name = artist_name
             existing.country_code = country_code
             existing.country_name = country_name
+            existing.release_year = release_year
+            existing.tags_json = tags_json
             existing.match_confidence = confidence
             existing.match_status = status
             existing.matched_at = now
@@ -183,6 +185,8 @@ def sync_musicbrainz(only_unmatched: bool, threshold: float | None) -> None:
                 mb_artist_name=artist_name,
                 country_code=country_code,
                 country_name=country_name,
+                release_year=release_year,
+                tags_json=tags_json,
                 match_confidence=confidence,
                 match_status=status,
                 matched_at=now,

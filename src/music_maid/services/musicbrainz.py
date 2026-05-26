@@ -17,10 +17,10 @@ class MusicBrainzService:
 
     def find_recording_country(
         self, title: str, artists_json: str
-    ) -> tuple[str | None, str | None, str | None, str | None, float, str]:
+    ) -> tuple[str | None, str | None, str | None, str | None, int | None, str | None, float, str]:
         """
-        Returns (mb_recording_id, mb_artist_id, mb_artist_name, country_code, country_name, confidence, match_status).
-        Simplified: returns a 6-tuple (recording_id, artist_id, artist_name, country_code, confidence, status).
+        Returns (recording_id, artist_id, artist_name, country_code,
+                 release_year, tags_json, confidence, match_status).
         """
         artists = json.loads(artists_json)
         artist_names = [a["name"] for a in artists if a.get("name")]
@@ -29,42 +29,50 @@ class MusicBrainzService:
         best_artist_id = None
         best_artist_name = None
         best_confidence = 0.0
+        best_release_year: int | None = None
 
         for artist_name in artist_names or [""]:
-            recording_id, artist_id, artist_name_mb, confidence = self._search_best_recording(
-                title, artist_name
+            recording_id, artist_id, artist_name_mb, confidence, release_year = (
+                self._search_best_recording(title, artist_name)
             )
             if confidence > best_confidence:
                 best_confidence = confidence
                 best_recording_id = recording_id
                 best_artist_id = artist_id
                 best_artist_name = artist_name_mb
+                best_release_year = release_year
 
         if best_confidence < self.threshold or not best_artist_id:
-            return best_recording_id, best_artist_id, best_artist_name, None, best_confidence, "unmatched"
+            return (
+                best_recording_id, best_artist_id, best_artist_name,
+                None, best_release_year, None, best_confidence, "unmatched",
+            )
 
-        country_code = self._get_artist_country(best_artist_id)
-        status = "matched"
-        return best_recording_id, best_artist_id, best_artist_name, country_code, best_confidence, status
+        country_code, tags_json = self._get_artist_country(best_artist_id)
+        return (
+            best_recording_id, best_artist_id, best_artist_name,
+            country_code, best_release_year, tags_json, best_confidence, "matched",
+        )
 
     def _search_best_recording(
         self, title: str, artist: str
-    ) -> tuple[str | None, str | None, str | None, float]:
+    ) -> tuple[str | None, str | None, str | None, float, int | None]:
         try:
             result = musicbrainzngs.search_recordings(
                 recording=title, artist=artist, limit=5
             )
         except musicbrainzngs.NetworkError:
             time.sleep(2)
-            return None, None, None, 0.0
+            return None, None, None, 0.0, None
         except musicbrainzngs.ResponseError:
-            return None, None, None, 0.0
+            return None, None, None, 0.0, None
 
         recordings = result.get("recording-list", [])
         best_id = None
         best_artist_id = None
         best_artist_name = None
         best_score = 0.0
+        best_year: int | None = None
 
         for rec in recordings:
             mb_score = int(rec.get("ext:score", 0))
@@ -89,23 +97,30 @@ class MusicBrainzService:
                 best_id = rec.get("id")
                 best_artist_id = rec_artist_id
                 best_artist_name = rec_artist
+                raw_date = rec.get("first-release-date", "")
+                best_year = int(raw_date[:4]) if raw_date and raw_date[:4].isdigit() else None
 
-        return best_id, best_artist_id, best_artist_name, best_score
+        return best_id, best_artist_id, best_artist_name, best_score, best_year
 
-    def _get_artist_country(self, mb_artist_id: str) -> str | None:
+    def _get_artist_country(self, mb_artist_id: str) -> tuple[str | None, str | None]:
         try:
-            result = musicbrainzngs.get_artist_by_id(mb_artist_id, includes=["area-rels"])
+            result = musicbrainzngs.get_artist_by_id(
+                mb_artist_id, includes=["area-rels", "tags"]
+            )
         except (musicbrainzngs.NetworkError, musicbrainzngs.ResponseError):
-            return None
+            return None, None
 
         artist = result.get("artist", {})
+
         country_code = artist.get("country")
-        if country_code:
-            return country_code
+        if not country_code:
+            area = artist.get("area", {})
+            codes = area.get("iso-3166-1-code-list", [])
+            if codes:
+                country_code = codes[0]
 
-        area = artist.get("area", {})
-        codes = area.get("iso-3166-1-code-list", [])
-        if codes:
-            return codes[0]
+        tag_list = artist.get("tag-list", [])
+        tags = [t["name"] for t in tag_list if t.get("name")]
+        tags_json = json.dumps(tags) if tags else None
 
-        return None
+        return country_code, tags_json

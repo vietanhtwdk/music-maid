@@ -40,6 +40,8 @@ class MBMatch(Base):
     match_confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
     match_status: Mapped[str] = mapped_column(String, nullable=False)
     matched_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    release_year: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    tags_json: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     song: Mapped["Song"] = relationship("Song", back_populates="mb_match")
 

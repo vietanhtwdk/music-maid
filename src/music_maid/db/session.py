@@ -1,5 +1,5 @@
 from pathlib import Path
-from sqlalchemy import create_engine, Engine
+from sqlalchemy import create_engine, Engine, text
 from sqlalchemy.orm import sessionmaker, Session
 
 from music_maid.db.models import Base, Setting
@@ -13,6 +13,17 @@ def get_engine(db_path: Path) -> Engine:
 
 def init_db(engine: Engine) -> None:
     Base.metadata.create_all(engine)
+    # Migrate existing DBs: add columns introduced after initial schema
+    with engine.connect() as conn:
+        for ddl in [
+            "ALTER TABLE mb_matches ADD COLUMN release_year INTEGER",
+            "ALTER TABLE mb_matches ADD COLUMN tags_json TEXT",
+        ]:
+            try:
+                conn.execute(text(ddl))
+                conn.commit()
+            except Exception:
+                pass  # column already exists — OperationalError is expected on re-runs
     with Session(engine) as session:
         for key, value in DEFAULT_SETTINGS.items():
             if not session.get(Setting, key):
